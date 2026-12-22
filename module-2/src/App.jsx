@@ -1,0 +1,167 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { advanced, model, title } from './config.js'
+import { store, useStore, midiToNote } from './store.js'
+import { engine } from './audio.js'
+import keyboardPhoto from './assets/keyboard.webp?inline'
+
+const fmt = (v, suffix) => typeof v === 'number' ? (Math.abs(v) < 1 && v !== 0 ? v.toFixed(2) : Number(v.toFixed(2))) + (suffix || '') : v
+const controls = [
+  ['attack','Атака',.005,1,.005,' s'],['decay','Спад',.01,1,.01,' s'],
+  ['sustain','Сустейн',0,1,.01,''],['release','Затухание',.015,2,.005,' s'],
+  ['cutoff','Частота среза',100,8000,10,' Hz'],['resonance','Резонанс',.1,12,.1,''],
+  ['drive','Искажение',0,.8,.01,''],['delay','Delay',0,.65,.01,''],
+  ['feedback','Обратная связь',0,.7,.01,''],['reverb','Reverb',0,.65,.01,''],
+  ['volume','Громкость',-36,-5,1,' dB'],['pan','Панорама',-1,1,.05,''],
+]
+const keyboardKeys='awsedftgyhujk'
+// Photos of the 13 original keycaps, sampled without altering the source photograph.
+const keyPositions=[[339,889],[406,816],[411,887],[475,815],[485,882],[559,882],[623,810],[636,880],[698,810],[710,878],[774,807],[784,875],[859,873]]
+const keySlots=[1,2,3,4,5,7,8,9,10,11,12,13,15]
+const accidentals=new Set([1,3,6,8,10])
+
+function Range({label, value, min, max, step, unit, onChange, testid, showSign=false}) {
+  const ratio=(value-min)/(max-min)
+  const drag=useRef(null)
+  function move(e){if(!drag.current)return;const d=drag.current;const raw=d.value+(d.y-e.clientY+e.clientX-d.x)/140*(max-min);onChange(Math.max(min,Math.min(max,Number((Math.round(raw/step)*step).toFixed(4)))))}
+  return <label className="control">
+    <span className="control-label">{label}</span>
+    <div className="knob-mount" style={{'--progress':ratio*270+'deg'}}><div className="knob" aria-hidden="true" style={{'--turn': (ratio*270-135)+'deg'}}
+      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,value}}}
+      onPointerMove={move} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}><span/></div></div>
+    <input type="range" min={min} max={max} step={step} value={value}
+      onChange={e=>onChange(Number(e.target.value))} aria-label={label} data-testid={testid}/>
+    <output>{showSign&&value>0?'+':''}{fmt(value,unit)}</output>
+  </label>
+}
+function Scope({power}) {
+  const canvas=useRef(null)
+  useEffect(()=>{
+    let request
+    function draw() {
+      const el=canvas.current
+      if(!el)return
+      const ctx=el.getContext('2d'), w=el.width,h=el.height
+      ctx.fillStyle=power?'#95a849':'#68784a'; ctx.fillRect(0,0,w,h)
+      ctx.strokeStyle=power?'#768944':'#5f6e45';ctx.lineWidth=1
+      for(let x=0;x<w;x+=w/12){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}
+      for(let y=0;y<h;y+=h/6){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+      const samples=power?engine.waveform():null
+      ctx.strokeStyle=power?'#1f3115':'#4c6037';ctx.lineWidth=3;ctx.beginPath()
+      for(let i=0;i<w;i++){
+        const s=samples? samples[Math.min(samples.length-1,Math.floor(i/w*samples.length))]:0
+        const y=h/2-Math.max(-1,Math.min(1,(s||0)*3))*h*.44
+        i?ctx.lineTo(i,y):ctx.moveTo(i,y)
+      }
+      ctx.stroke()
+      request=requestAnimationFrame(draw)
+    }
+    draw();return()=>cancelAnimationFrame(request)
+  },[power])
+  return <canvas aria-label="Осциллограмма звука" ref={canvas} width="720" height="130" className="scope"/>
+}
+function Voice({track,id,selected}) {
+  const update=(k,v)=>store.track(id,{[k]:v})
+  return <section className={'voice panel '+(selected===id?'selected':'')} data-testid={'voice-'+id}>
+    <header className="panel-title"><span className="channel-letter">{id?'B':'A'}</span><div><h2>{track.name.split(' / ')[1]}</h2><p>Голос {id+1} · полифонический</p></div><button className={track.mute?'lit':''} onClick={()=>update('mute',!track.mute)} aria-pressed={track.mute}>MUTE</button></header>
+    <div className="wave-row">
+      <label>Осциллятор<select aria-label={'Осциллятор '+(id+1)} value={track.wave} onChange={e=>update('wave',e.target.value)}>{(advanced?['sine','triangle','sawtooth','square','fmsine','amsine','fatsawtooth','pwm']:['sine','triangle','sawtooth','square']).map(w=><option key={w} value={w}>{w}</option>)}</select></label>
+      <label>Октава<select value={track.octave} onChange={e=>update('octave',Number(e.target.value))} aria-label={'Октава голоса '+(id+1)}>{[-2,-1,0,1,2].map(n=><option key={n} value={n}>{n>0?'+'+n:n}</option>)}</select></label>
+    </div>
+    <div className="knob-grid">{(advanced?[...controls,['tremoloRate','LFO частота',.1,14,.1,' Hz'],['tremoloDepth','LFO глубина',0,1,.05,'']]:controls).map(([k,label,min,max,step,unit])=><Range key={k} label={label} min={min} max={max} step={step} unit={unit} value={track[k]} onChange={v=>update(k,v)} testid={'voice-'+id+'-'+k}/>)}</div>
+    <p className="signal">OSC → ADSR → LPF → DRIVE → DELAY → REVERB {advanced&&'→ LFO '}→ PAN / LEVEL</p>
+  </section>
+}
+function Sequencer({state}) {
+  return <section className="panel sequencer" data-testid="sequencer">
+    <header className="panel-title"><div><h2>{advanced?'Секвенсор / работа на ходу':'Секвенсор / 8 шагов'}</h2><p>Два независимых музыкальных паттерна</p></div><div className="seq-counter"><span>{state.tick<0?'--':String(state.tick%(advanced?16:8)+1).padStart(2,'0')}</span></div></header>
+    {state.tracks.map((t,idx)=><div className="track" key={idx}>
+      <div className="track-head">
+        <b>{idx?'B':'A'} · {t.name.split(' / ')[1]}</b>
+        <div className="track-actions">
+          {advanced&&<><label>Длина <select aria-label={'Длина паттерна '+idx} value={t.length} onChange={e=>store.track(idx,{length:Number(e.target.value)})}>{Array.from({length:16},(_,i)=><option key={i+1}>{i+1}</option>)}</select></label>
+          <label>Трансп. <select aria-label={'Транспозиция '+idx} value={t.transpose} onChange={e=>store.track(idx,{transpose:Number(e.target.value)})}>{Array.from({length:25},(_,i)=>i-12).map(n=><option key={n}>{n}</option>)}</select></label>
+          <label className="probability">Вероятность <input type="range" min="0" max="1" step=".05" value={t.probability} onChange={e=>store.track(idx,{probability:Number(e.target.value)})}/><output>{Math.round(t.probability*100)}%</output></label>
+          <button onClick={()=>store.randomize(idx)}>Случайно</button></>}
+          <button onClick={()=>store.clear(idx)}>Очистить</button><button onClick={()=>store.reset(idx)}>Сброс</button>
+        </div>
+      </div>
+      <div className={'step-grid '+(advanced?'sixteen':'eight')}>
+        {t.steps.map((s,i)=><div key={i} className={'step '+(i>=t.length?'excluded':'')+' '+(state.playing&&state.tick%t.length===i?'current':'')}>
+          <button aria-pressed={s.active} aria-label={'Голос '+(idx+1)+' шаг '+(i+1)} className={s.active?'on':''} onClick={()=>store.step(idx,i,{active:!s.active})}>{String(i+1).padStart(2,'0')}</button>
+          <select aria-label={'Нота '+idx+' '+i} value={s.pitch} onChange={e=>store.step(idx,i,{pitch:Number(e.target.value)})}>
+            {Array.from({length:25},(_,k)=>k-12).map(p=><option key={p} value={p}>{midiToNote(t.root+t.octave*12+t.transpose+p)}</option>)}
+          </select>
+          {advanced&&<input type="range" min=".2" max="1" step=".05" value={s.velocity} aria-label={'Акцент '+idx+' '+i} onChange={e=>store.step(idx,i,{velocity:Number(e.target.value)})}/>}
+        </div>)}
+      </div>
+    </div>)}
+  </section>
+}
+function Keyboard({state, report}) {
+  const [pressed,setPressed]=useState([])
+  const held=useRef(new Set())
+  function press(id,offset) {
+    if(held.current.has(id))return
+    held.current.add(id);setPressed([...held.current])
+    const current=store.get()
+    engine.press(id,12*(current.keyOctave+1)+offset,current.selected).catch(err=>report(err.message))
+  }
+  function release(id) { held.current.delete(id);setPressed([...held.current]);engine.release(id) }
+  useEffect(()=>{
+    const down=e=>{
+      if(e.target.matches?.('input, select, textarea')||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
+      const i=keyboardKeys.indexOf(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase());if(i<0)return
+      e.preventDefault();press('key-'+i,i)
+    }
+    const up=e=>{const i=keyboardKeys.indexOf(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase());if(i>=0)release('key-'+i)}
+    const blur=()=>{held.current.clear();setPressed([]);engine.releaseAll()}
+    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur)
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);engine.releaseAll()}
+  },[])
+  return <section className="panel keyboard key-module">
+    <header className="panel-title"><div><h2>Клавиатура</h2><p>Мышь или клавиши A W S E D F T G Y H U J K</p></div><div className="key-options">
+      <div className="switch-group">{['A','B','A+B'].map((s,i)=><button key={s} onClick={()=>store.set({selected:i})} aria-pressed={state.selected===i} className={state.selected===i?'lit':''}>{s}</button>)}</div>
+      <label>Октава <select value={state.keyOctave} onChange={e=>store.set({keyOctave:Number(e.target.value)})}>{[2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
+    </div></header>
+    <div className="salvaged-keybed" style={{'--keyboard-photo': 'url("'+keyboardPhoto+'")'}}>
+      <div className="keybed-wiring" aria-hidden="true"><i/><i/><i/></div>
+      {Array.from({length:13},(_,i)=>{
+        const [x,y]=keyPositions[i], w=70,h=70
+        const active=pressed.includes('key-'+i)||pressed.includes('pointer-'+i)||pressed.includes('button-'+i), sharp=accidentals.has(i)
+        const note=midiToNote(12*(state.keyOctave+1)+i)
+        const capStyle={'--photo-sx':2048/w*100+'%','--photo-sy':1536/h*100+'%','--photo-x':(x-w/2)/(2048-w)*100+'%','--photo-y':(y-h/2)/(1536-h)*100+'%'}
+        return <button key={i} className={'salvaged-key photo-key'+(sharp?' accidental':' natural')+(active?' held':'')} style={{gridColumn:keySlots[i]+' / span 2',gridRow:sharp?1:2,...capStyle}} data-testid={'key-'+i} aria-label={note+' ('+keyboardKeys[i].toUpperCase()+')'} aria-pressed={active}
+          onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press('pointer-'+i,i)}}
+          onPointerUp={()=>release('pointer-'+i)} onPointerCancel={()=>release('pointer-'+i)} onLostPointerCapture={()=>release('pointer-'+i)}
+          onKeyDown={e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press('button-'+i,i)}}}
+          onKeyUp={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();release('button-'+i)}}} onBlur={()=>release('button-'+i)}>
+          <span className="key-socket"><span className="keycap" aria-hidden="true"/></span><span className="key-note">{note}<small>{keyboardKeys[i].toUpperCase()}</small></span>
+        </button>
+      })}
+    </div>
+  </section>
+}
+export default function App(){
+  const state=useStore(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+  const run=async fn=>{setError('');setBusy(true);try{await fn()}catch(err){console.error(err);setError('Ошибка аудио: '+err.message)}finally{setBusy(false)}}
+  return <main className={advanced?'model-02':'model-01'}>
+    <div className="housing"><div className="chassis-side" aria-hidden="true"/><div className="chassis-foot" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="machine">
+    <div className="scraps" aria-hidden="true"><i className="bracket bracket-a"/><i className="bracket bracket-b"/><i className="coil"/><i className="cable cable-a"/><i className="cable cable-b"/><i className="cable cable-c"/><i className="tape tape-a"/><i className="tape tape-b"/></div>
+    <header className="top"><div className="brand"><div className="model-label">САМОСБОРНЫЙ СИНТЕЗАТОР</div><h1>{title}<span>_{model}</span></h1><p>{advanced?'Модуль II / полиметрический':'Модуль I / двухголосный'}</p></div>
+      <div className="transport">
+        <button aria-pressed={state.power} data-testid="power" className={'power '+(state.power?'powered':'')} disabled={busy} onClick={()=>run(async()=>state.power?engine.deactivate():engine.powerOn())}>{state.power?'ПИТАНИЕ ВКЛ':'ВКЛЮЧИТЬ ЗВУК'}</button>
+        <button aria-pressed={state.playing} data-testid="play" disabled={busy} className={state.playing?'lit':''} onClick={()=>run(()=>engine.play())}>PLAY</button><button data-testid="stop" onClick={()=>engine.stop()}>STOP</button>
+      </div></header>
+    {error&&<p role="alert" className="error">{error}</p>}
+    <section className="master panel">
+      <div className="master-controls"><Range label="Темп" value={state.bpm} min={45} max={180} step={1} unit=" BPM" onChange={v=>store.set({bpm:v})} testid="bpm"/>
+      <Range label="Выход" value={state.master} min={-12} max={12} step={1} unit=" dB" showSign onChange={v=>store.set({master:v})} testid="master"/></div>
+      <div className="display"><div className="lcd-window"><div className="lcd-info"><span>{state.power?'AUDIO ON':'AUDIO OFF'}</span><span>{state.playing?'RUN':'MANUAL / READY'}</span></div><Scope power={state.power}/><div className="lcd-info"><span>{state.bpm} BPM</span><span>{state.playing?'STEP '+String(state.tick%(advanced?16:8)+1).padStart(2,'0'):'CH '+['A','B','A+B'][state.selected]}</span></div></div></div>
+    </section>
+    <div className="voices">{state.tracks.map((t,i)=><Voice key={i} track={t} id={i} selected={state.selected}/>)}</div>
+    <Sequencer state={state}/>
+    <Keyboard state={state} report={setError}/>
+    </div></div>
+    <footer><span>React / Tone.js</span><span>УТИЛЬ / {model}</span></footer>
+  </main>
+}

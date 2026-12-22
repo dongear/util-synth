@@ -1,0 +1,40 @@
+/* Handwritten labels on metal and masking tape. Electronic displays retain
+   monospaced digits. Caveat is locally embedded under SIL OFL 1.1. */
+@font-face{font-family:Salvage Hand;src:url('./assets/fonts/Caveat-Bold.woff?inline') format('woff');font-style:normal;font-weight:700;font-display:swap}
+main{--hand:'Salvage Hand',cursive}
+.brand h1,.model-02 .brand h1{font-family:var(--hand);font-size:clamp(48px,5vw,67px);font-weight:700;letter-spacing:-.03em;line-height:.96;color:#d7c899;text-shadow:1px 1px 0 #211b10,0 1px 1px #0e0d08;filter:none;transform:rotate(-2.2deg);transform-origin:left center;margin:1px 0 7px}
+.model-02 .brand h1{color:#e0c397}
+.brand h1 span{font-family:var(--hand);font-size:.55em;font-weight:700;letter-spacing:.025em;color:#d3b88a;text-shadow:1px 1px 0 #17110b}
+.model-label,.model-02 .model-label,.brand p{font-family:var(--hand);font-size:15px;font-weight:700;letter-spacing:.015em;line-height:1.04;color:#d4c8a9;text-shadow:0 1px 1px #17140e}
+.model-label,.model-02 .model-label{transform:rotate(.7deg);transform-origin:left center}
+.brand p{font-size:16px;transform:rotate(-.5deg);transform-origin:left center}
+.panel-title h2,.key-module .panel-title h2{font-family:var(--hand);font-size:27px;font-weight:700;letter-spacing:.005em;line-height:.99;color:#e3d4b0;text-shadow:1px 1px #1a140c;transform:rotate(-.8deg);transform-origin:left center}
+.voice:nth-child(2) .panel-title h2,.model-02 .sequencer .panel-title h2{transform:rotate(.6deg)}
+.panel-title p,.voice .panel-title p,.key-module .panel-title p{font-family:var(--hand);font-size:15px;font-weight:700;line-height:1.06;color:#d2c4a4;letter-spacing:.01em;text-shadow:0 1px #221c13}
+.voice .panel-title .channel-letter{font-family:var(--hand);font-size:30px;font-weight:700}
+.control-label,.wave-row label,.track-actions label,.key-options label,.track-head b{font-family:var(--hand);font-size:18px;font-weight:700;letter-spacing:0;line-height:1.03;text-shadow:0 1px 1px #15110a}
+.control-label{min-height:33px;padding:1px 2px;color:#e9dfc0;display:grid;place-items:center;transform-origin:center}
+.control:nth-child(6n+1) .control-label{transform:rotate(-2.6deg)}
+.control:nth-child(6n+2) .control-label{transform:rotate(1.7deg)}
+.control:nth-child(6n+3) .control-label{transform:rotate(-.9deg)}
+.control:nth-child(6n+4) .control-label{transform:rotate(2.4deg)}
+.control:nth-child(6n+5) .control-label{transform:rotate(-1.5deg)}
+.control:nth-child(6n) .control-label{transform:rotate(.4deg)}
+.voice .control:nth-child(7n+2) .control-label,.voice .control:nth-child(7n+5) .control-label{min-height:33px;padding:2px 4px;line-height:1;color:#35291d;text-shadow:none}
+.wave-row label,.track-actions label,.key-options label{font-size:16px;font-weight:700}
+.track-head b{font-size:17px}
+.transport button,.transport button.power,.voice .panel-title button,.track-actions button,.switch-group button{font-family:var(--hand);font-size:15px;line-height:1.03;font-weight:700;letter-spacing:0}
+.transport button[data-testid=power]{min-width:116px}
+.transport button[data-testid=play],.transport button[data-testid=stop]{min-width:58px}
+.signal{font-family:var(--hand);font-size:12px;line-height:1.1;font-weight:700;letter-spacing:0}
+.key-module .panel-title h2{font-size:26px}
+.key-module .panel-title p{font-size:14px;line-height:1.15;max-width:185px}
+.key-module .switch-group button{font-size:18px}
+.salvaged-key .key-note,.salvaged-key .key-note small{font-family:var(--hand);font-weight:700;font-size:15px;line-height:.94}
+.salvaged-key .key-note small{font-size:12px;color:#bcaf8b}
+.step button{font-family:var(--hand);font-size:19px;font-weight:700;line-height:1}
+.lcd-info,.seq-counter,output,select{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+@media(min-width:1101px){.brand h1,.model-02 .brand h1{font-size:clamp(43px,4.4vw,63px)}.model-label,.model-02 .model-label{font-size:13px}.brand p{font-size:14px}.transport button,.transport button.power{font-size:13px;min-height:62px;padding:4px 5px}.transport button[data-testid=power]{min-width:103px}.transport button[data-testid=play],.transport button[data-testid=stop]{min-width:53px}}
+@media(max-width:1100px){.brand h1,.model-02 .brand h1{font-size:55px}.panel-title h2{font-size:25px}.control-label{font-size:17px}}
+@media(max-width:730px){.brand h1,.model-02 .brand h1{font-size:54px}.model-label,.model-02 .model-label{font-size:13px}.brand p{font-size:15px}.panel-title h2,.key-module .panel-title h2{font-size:23px}.panel-title p,.voice .panel-title p,.key-module .panel-title p{font-size:13px}.control-label{min-height:30px;font-size:15px}.voice .control:nth-child(7n+2) .control-label,.voice .control:nth-child(7n+5) .control-label{min-height:30px}.master .control-label{font-size:14px;min-height:29px}.wave-row label,.track-actions label,.key-options label,.key-module .key-options label{font-size:14px}.track-head b{font-size:15px}.track-actions button{font-size:13px}.signal{font-size:11px}.salvaged-key .key-note{font-size:12px}.salvaged-key .key-note small{font-size:10px}.step button{font-size:18px}.key-module .panel-title h2{font-size:24px}.key-module .panel-title p{max-width:none;font-size:13px}.key-module .switch-group button{font-size:15px}}
+@media(max-width:730px){.signal{padding-inline:9px;white-space:normal}}
