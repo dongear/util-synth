@@ -1,7 +1,9 @@
 import * as Tone from 'tone'
-import { store, midiToNote } from './store.js'
+import { store, midiToNote, keyboardGroups } from './store.js'
+import { NoiseBank } from './noise.js'
 import { advanced } from './config.js'
 
+const noiseCutoff=(track,midi)=>Math.min(8000,Math.max(100,track.cutoff*2**((midi-track.root)/12)))
 const settingsKeys = ['wave','attack','decay','sustain','release','cutoff','resonance','drive','delay','feedback','reverb','volume','pan','mute','tremoloRate','tremoloDepth']
 export class AudioEngine {
   constructor() { this.ready=false; this.startPromise=null; this.nodes=[]; this.tick=0; this.held=new Map(); this.previous=null }
@@ -19,8 +21,10 @@ export class AudioEngine {
     this.analyser = new Tone.Analyser('waveform', 256)
     this.master.chain(this.compressor, this.limiter, Tone.getDestination())
     this.limiter.connect(this.analyser)
-    this.nodes = [0,1].map(() => {
-      const synth = new Tone.PolySynth({voice:Tone.Synth,maxPolyphony:8,options:{oscillator:{type:'sine'}}})
+    this.nodes = store.get().tracks.map(track => {
+      const isNoise=track.kind==='noise'
+      const synth = isNoise ? new Tone.AmplitudeEnvelope() : new Tone.PolySynth({voice:Tone.Synth,maxPolyphony:8,options:{oscillator:{type:'sine'}}})
+      const noiseBank=isNoise?new NoiseBank(synth,track.wave):null
       const filter = new Tone.Filter(1000, 'lowpass', -24)
       const drive = new Tone.Distortion(0.1)
       const delay = new Tone.FeedbackDelay('8n', .25)
@@ -29,7 +33,7 @@ export class AudioEngine {
       const tremolo = advanced ? new Tone.Tremolo({frequency:4,depth:0,wet:1,spread:0}).start() : null
       if(tremolo) synth.chain(filter,drive,delay,reverb,tremolo,channel,this.master)
       else synth.chain(filter,drive,delay,reverb,channel,this.master)
-      return {synth,filter,drive,delay,reverb,channel,...(tremolo?{tremolo}:{})}
+      return {synth,filter,drive,delay,reverb,channel,...(tremolo?{tremolo}:{}),...(noiseBank?{noiseBank}:{})}
     })
     this.ready=true
     this.previous=null
@@ -47,9 +51,14 @@ export class AudioEngine {
       const p=prev?.tracks[i], n=this.nodes[i]
       if (p && settingsKeys.every(k=>p[k]===t[k])) return
       if (!p || ['wave','attack','decay','sustain','release'].some(k=>p[k]!==t[k])) {
-        n.synth.set({ oscillator:{type:t.wave}, envelope:{attack:t.attack,decay:t.decay,sustain:t.sustain,release:t.release} })
+        const envelope={attack:t.attack,decay:t.decay,sustain:t.sustain,release:t.release}
+        if(n.noiseBank){n.noiseBank.setType(t.wave);n.synth.set(envelope)}
+        else n.synth.set({oscillator:{type:t.wave},envelope})
       }
-      n.filter.frequency.rampTo(t.cutoff,.06)
+      if(!p||t.cutoff!==p.cutoff) {
+        const heldVoice=this.heldNoiseVoice(i)
+        n.filter.frequency.rampTo(n.noiseBank&&heldVoice?noiseCutoff(t,heldVoice.midi):t.cutoff,.06)
+      }
       n.filter.Q.rampTo(t.resonance,.05)
       n.drive.distortion=t.drive
       n.drive.wet.rampTo(t.drive===0?0:0.62,.05)
@@ -68,8 +77,13 @@ export class AudioEngine {
     state.tracks.forEach((track,index)=>{
       const step=track.steps[i%track.length]
       if (!step?.active || track.mute || Math.random()>track.probability) return
-      const note=midiToNote(track.root+track.octave*12+track.transpose+step.pitch)
-      this.nodes[index].synth.triggerAttackRelease(note,'16n',time,step.velocity)
+      const midi=track.root+track.octave*12+track.transpose+step.pitch, n=this.nodes[index]
+      if(n.noiseBank){
+        // Noise has no definite pitch: a step's note shifts the resonant cutoff.
+        if(this.heldNoiseVoice(index))return
+        n.filter.frequency.setValueAtTime(noiseCutoff(track,midi),time)
+        n.synth.triggerAttackRelease('16n',time,step.velocity)
+      } else n.synth.triggerAttackRelease(midiToNote(midi),'16n',time,step.velocity)
     })
     Tone.getDraw().schedule(()=>{ if(store.get().playing) store.set({tick:i}) },time)
   }
@@ -100,22 +114,36 @@ export class AudioEngine {
     try { await this.powerOn() } catch(error) { this.held.delete(keyId); throw error }
     if(this.held.get(keyId)!==record) return
     const state=store.get()
-    const ids=selected===2?[0,1]:[selected]
+    const ids=keyboardGroups[selected]?.ids??[0]
     record.voices=ids.filter(i=>!state.tracks[i].mute).map(i=>{
-      const t=state.tracks[i], note=midiToNote(midi+t.octave*12+t.transpose)
-      this.nodes[i].synth.triggerAttack(note,Tone.now(),.68)
-      return {i,note}
+      const t=state.tracks[i], shifted=midi+t.octave*12+t.transpose, note=midiToNote(shifted), n=this.nodes[i], now=Tone.now()
+      if(n.noiseBank){
+        n.filter.frequency.cancelScheduledValues(now)
+        n.filter.frequency.setValueAtTime(noiseCutoff(t,shifted),now)
+        n.synth.cancel(now).triggerAttack(now,.68)
+      } else n.synth.triggerAttack(note,now,.68)
+      return {i,note,midi:shifted}
     })
     record.pending=false
+  }
+  heldNoiseVoice(index) {
+    return [...this.held.values()].reverse().flatMap(record=>record.voices).find(v=>v.i===index)
   }
   release(keyId) {
     const record=this.held.get(keyId)
     this.held.delete(keyId)
-    if(record && this.ready) record.voices.forEach(({i,note})=>this.nodes[i].synth.triggerRelease(note,Tone.now()))
+    if(record && this.ready) record.voices.forEach(({i,note})=>{
+      const n=this.nodes[i], now=Tone.now()
+      if(n.noiseBank){
+        const remaining=this.heldNoiseVoice(i)
+        if(remaining)n.filter.frequency.setValueAtTime(noiseCutoff(store.get().tracks[i],remaining.midi),now)
+        else n.synth.cancel(now).triggerRelease(now)
+      } else n.synth.triggerRelease(note,now)
+    })
   }
   releaseAll() {
     this.held.clear()
-    if(this.ready) this.nodes.forEach(n=>n.synth.releaseAll(Tone.now()))
+    if(this.ready) this.nodes.forEach(n=>{const now=Tone.now(); if(n.noiseBank)n.synth.cancel(now).triggerRelease(now); else n.synth.releaseAll(now)})
   }
   waveform() { return this.ready ? this.analyser.getValue() : null }
   deactivate() {

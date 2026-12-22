@@ -38,3 +38,15 @@ main{--hand:'Salvage Hand',cursive}
 @media(max-width:1100px){.brand h1,.model-02 .brand h1{font-size:55px}.panel-title h2{font-size:25px}.control-label{font-size:17px}}
 @media(max-width:730px){.brand h1,.model-02 .brand h1{font-size:54px}.model-label,.model-02 .model-label{font-size:13px}.brand p{font-size:15px}.panel-title h2,.key-module .panel-title h2{font-size:23px}.panel-title p,.voice .panel-title p,.key-module .panel-title p{font-size:13px}.control-label{min-height:30px;font-size:15px}.voice .control:nth-child(7n+2) .control-label,.voice .control:nth-child(7n+5) .control-label{min-height:30px}.master .control-label{font-size:14px;min-height:29px}.wave-row label,.track-actions label,.key-options label,.key-module .key-options label{font-size:14px}.track-head b{font-size:15px}.track-actions button{font-size:13px}.signal{font-size:11px}.salvaged-key .key-note{font-size:12px}.salvaged-key .key-note small{font-size:10px}.step button{font-size:18px}.key-module .panel-title h2{font-size:24px}.key-module .panel-title p{max-width:none;font-size:13px}.key-module .switch-group button{font-size:15px}}
 @media(max-width:730px){.signal{padding-inline:9px;white-space:normal}}
+
+/* The added cards use different salvaged plates, while retaining the front-facing housing. */
+.model-02 .voice:nth-child(3){background:linear-gradient(125deg,#2c3025bc,#292b20dc 65%,#211c16d9),var(--case-photo) 42% 60%/190% 255% no-repeat,#332e24;transform:rotate(.24deg);border-top-color:#999477;border-left-color:#766e58}
+.model-02 .voice.noise-voice{background:linear-gradient(120deg,#5330229c,#31251bde 58%,#211711d6),var(--rust-photo) 48% 75%/190% 285% no-repeat,#423124;transform:rotate(-.33deg);border-top-color:#a48263}
+.model-02 .noise-voice .channel-letter{background:linear-gradient(115deg,#c59e63,#a76c47);transform:rotate(-2deg)}
+.model-02 .noise-voice.selected .channel-letter{background:linear-gradient(115deg,#e4cb94,#c89a5c);box-shadow:0 0 8px #cbd36f50,2px 3px 2px #0009,inset 1px 1px #ede0ac}
+.noise-note{font-size:.77em;font-weight:700;color:#d4bd90}
+.model-02 .key-module .switch-group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:205px}
+.model-02 .key-module .switch-group button{min-width:0;padding:5px 6px}
+.model-02 .key-module .switch-group button:nth-child(5),.model-02 .key-module .switch-group button:nth-child(6){grid-column:span 2}
+@media(min-width:1101px){.model-02 .key-module .key-options{width:100%}.model-02 .keyboard.key-module.panel{grid-template-columns:minmax(205px,.29fr) minmax(0,1fr)}}
+@media(max-width:730px){.model-02 .key-module .switch-group{max-width:170px}.model-02 .key-module .key-options{flex-wrap:wrap}.noise-note{display:block}}

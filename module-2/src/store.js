@@ -1,30 +1,30 @@
 import { useSyncExternalStore } from 'react'
-import { advanced } from './config.js'
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export const midiToNote = midi => NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1)
 export const keys = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-export const initialTrack = (index, length = advanced ? 16 : 8) => ({
-  id: index,
-  name: index ? 'B / Радиодеталь' : 'A / Электромотор',
-  wave: index ? 'triangle' : 'sawtooth',
-  volume: index ? -10 : -11, pan: index ? 0.3 : -0.3,
-  attack: index ? 0.025 : 0.015, decay: index ? 0.25 : 0.13,
-  sustain: index ? 0.38 : 0.45, release: index ? 0.45 : 0.21,
-  cutoff: index ? 2300 : 780, resonance: index ? 1.5 : 2.4,
-  drive: index ? 0.075 : 0.15, delay: index ? 0.18 : 0.10,
-  feedback: 0.27, tremoloRate: 4, tremoloDepth: 0, reverb: index ? 0.18 : 0.08,
-  root: index ? 60 : 48, octave: 0, transpose: 0, probability: 1,
-  length, mute: false,
-  steps: Array.from({length}, (_,i) => ({
-    active: index ? [0,3,6,9,12,14].includes(i) : [0,2,4,6,8,10,12,14].includes(i),
-    pitch: index ? [0,3,7,10,7,3,12,10][i%8] : [0,0,3,0,7,0,10,7][i%8],
-    velocity: index ? 0.62 : 0.71,
-  })),
-})
+export const CHANNELS = ['A','B','C','D']
+export const keyboardGroups = [
+  {label:'A',ids:[0]}, {label:'B',ids:[1]}, {label:'C',ids:[2]}, {label:'D',ids:[3]},
+  {label:'A+B',ids:[0,1]}, {label:'ВСЕ',ids:[0,1,2,3]},
+]
+const presets = [
+  {name:'A / Электромотор',kind:'tone',wave:'sawtooth',volume:-11,pan:-.3,attack:.015,decay:.13,sustain:.45,release:.21,cutoff:780,resonance:2.4,drive:.15,delay:.1,reverb:.08,root:48,active:[0,2,4,6,8,10,12,14],pitch:[0,0,3,0,7,0,10,7],velocity:.71},
+  {name:'B / Радиодеталь',kind:'tone',wave:'triangle',volume:-10,pan:.3,attack:.025,decay:.25,sustain:.38,release:.45,cutoff:2300,resonance:1.5,drive:.075,delay:.18,reverb:.18,root:60,active:[0,3,6,9,12,14],pitch:[0,3,7,10,7,3,12,10],velocity:.62},
+  {name:'C / Катушка',kind:'tone',wave:'fmsine',volume:-17,pan:.1,attack:.04,decay:.25,sustain:.6,release:.55,cutoff:4200,resonance:1.2,drive:.045,delay:.24,reverb:.24,root:60,active:[1,5,9,13],pitch:[7,7,10,7,12,12,7,3],velocity:.56},
+  {name:'D / Шумогенератор',kind:'noise',wave:'pink',volume:-9,pan:0,attack:.005,decay:.13,sustain:.48,release:.12,cutoff:5200,resonance:2.3,drive:.035,delay:.065,reverb:.1,root:60,active:[2,6,10,14],pitch:[0,0,0,7,0,0,0,12],velocity:.76},
+]
+export const initialTrack = (index, length = 16) => {
+  const {active,pitch,velocity,...preset}=presets[index]
+  return {
+    id:index,...preset,feedback:.27,tremoloRate:4,tremoloDepth:0,
+    octave:0,transpose:0,probability:1,length,mute:false,
+    steps:Array.from({length},(_,i)=>({active:active.includes(i),pitch:pitch[i%8],velocity})),
+  }
+}
 const makeState = () => ({
   power: false, playing: false, bpm: 112, master: -9, selected: 0, keyOctave: 4, tick: -1,
-  tracks: [initialTrack(0), initialTrack(1)]
+  tracks: presets.map((_,i)=>initialTrack(i)),
 })
 let current = makeState()
 const listeners = new Set()

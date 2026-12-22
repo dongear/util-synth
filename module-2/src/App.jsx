@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { advanced, model, title } from './config.js'
-import { store, useStore, midiToNote } from './store.js'
+import { store, useStore, midiToNote, CHANNELS, keyboardGroups } from './store.js'
+import { NOISE_TYPES } from './noise.js'
 import { engine } from './audio.js'
 import keyboardPhoto from './assets/keyboard.webp?inline'
 
@@ -61,22 +62,23 @@ function Scope({power}) {
 }
 function Voice({track,id,selected}) {
   const update=(k,v)=>store.track(id,{[k]:v})
-  return <section className={'voice panel '+(selected===id?'selected':'')} data-testid={'voice-'+id}>
-    <header className="panel-title"><span className="channel-letter">{id?'B':'A'}</span><div><h2>{track.name.split(' / ')[1]}</h2><p>Голос {id+1} · полифонический</p></div><button className={track.mute?'lit':''} onClick={()=>update('mute',!track.mute)} aria-pressed={track.mute}>MUTE</button></header>
+  const noise=track.kind==='noise'
+  return <section className={'voice panel '+(noise?'noise-voice ':'')+(keyboardGroups[selected].ids.includes(id)?'selected':'')} data-testid={'voice-'+id}>
+    <header className="panel-title"><span className="channel-letter">{CHANNELS[id]}</span><div><h2>{track.name.split(' / ')[1]}</h2><p>Голос {id+1} · {noise?'генератор шума':'полифонический'}</p></div><button className={track.mute?'lit':''} onClick={()=>update('mute',!track.mute)} aria-pressed={track.mute}>MUTE</button></header>
     <div className="wave-row">
-      <label>Осциллятор<select aria-label={'Осциллятор '+(id+1)} value={track.wave} onChange={e=>update('wave',e.target.value)}>{(advanced?['sine','triangle','sawtooth','square','fmsine','amsine','fatsawtooth','pwm']:['sine','triangle','sawtooth','square']).map(w=><option key={w} value={w}>{w}</option>)}</select></label>
-      <label>Октава<select value={track.octave} onChange={e=>update('octave',Number(e.target.value))} aria-label={'Октава голоса '+(id+1)}>{[-2,-1,0,1,2].map(n=><option key={n} value={n}>{n>0?'+'+n:n}</option>)}</select></label>
+      <label>{noise?'Тип шума':'Осциллятор'}<select aria-label={noise?'Тип шума':'Осциллятор '+(id+1)} value={track.wave} onChange={e=>update('wave',e.target.value)}>{noise?NOISE_TYPES.map(([w,label])=><option key={w} value={w}>{label}</option>):['sine','triangle','sawtooth','square','fmsine','amsine','fatsawtooth','pwm'].map(w=><option key={w} value={w}>{w}</option>)}</select></label>
+      <label>{noise?'Октава фильтра':'Октава'}<select value={track.octave} onChange={e=>update('octave',Number(e.target.value))} aria-label={'Октава голоса '+(id+1)}>{[-2,-1,0,1,2].map(n=><option key={n} value={n}>{n>0?'+'+n:n}</option>)}</select></label>
     </div>
     <div className="knob-grid">{(advanced?[...controls,['tremoloRate','LFO частота',.1,14,.1,' Hz'],['tremoloDepth','LFO глубина',0,1,.05,'']]:controls).map(([k,label,min,max,step,unit])=><Range key={k} label={label} min={min} max={max} step={step} unit={unit} value={track[k]} onChange={v=>update(k,v)} testid={'voice-'+id+'-'+k}/>)}</div>
-    <p className="signal">OSC → ADSR → LPF → DRIVE → DELAY → REVERB {advanced&&'→ LFO '}→ PAN / LEVEL</p>
+    <p className="signal">{noise?'NOISE':'OSC'} → ADSR → LPF → DRIVE → DELAY → REVERB → LFO → PAN / LEVEL</p>
   </section>
 }
 function Sequencer({state}) {
   return <section className="panel sequencer" data-testid="sequencer">
-    <header className="panel-title"><div><h2>{advanced?'Секвенсор / работа на ходу':'Секвенсор / 8 шагов'}</h2><p>Два независимых музыкальных паттерна</p></div><div className="seq-counter"><span>{state.tick<0?'--':String(state.tick%(advanced?16:8)+1).padStart(2,'0')}</span></div></header>
+    <header className="panel-title"><div><h2>{advanced?'Секвенсор / работа на ходу':'Секвенсор / 8 шагов'}</h2><p>Четыре независимых паттерна</p></div><div className="seq-counter"><span>{state.tick<0?'--':String(state.tick%(advanced?16:8)+1).padStart(2,'0')}</span></div></header>
     {state.tracks.map((t,idx)=><div className="track" key={idx}>
       <div className="track-head">
-        <b>{idx?'B':'A'} · {t.name.split(' / ')[1]}</b>
+        <b>{CHANNELS[idx]} · {t.name.split(' / ')[1]}{t.kind==='noise'&&<small className="noise-note"> · нота меняет частоту фильтра</small>}</b>
         <div className="track-actions">
           {advanced&&<><label>Длина <select aria-label={'Длина паттерна '+idx} value={t.length} onChange={e=>store.track(idx,{length:Number(e.target.value)})}>{Array.from({length:16},(_,i)=><option key={i+1}>{i+1}</option>)}</select></label>
           <label>Трансп. <select aria-label={'Транспозиция '+idx} value={t.transpose} onChange={e=>store.track(idx,{transpose:Number(e.target.value)})}>{Array.from({length:25},(_,i)=>i-12).map(n=><option key={n}>{n}</option>)}</select></label>
@@ -88,7 +90,7 @@ function Sequencer({state}) {
       <div className={'step-grid '+(advanced?'sixteen':'eight')}>
         {t.steps.map((s,i)=><div key={i} className={'step '+(i>=t.length?'excluded':'')+' '+(state.playing&&state.tick%t.length===i?'current':'')}>
           <button aria-pressed={s.active} aria-label={'Голос '+(idx+1)+' шаг '+(i+1)} className={s.active?'on':''} onClick={()=>store.step(idx,i,{active:!s.active})}>{String(i+1).padStart(2,'0')}</button>
-          <select aria-label={'Нота '+idx+' '+i} value={s.pitch} onChange={e=>store.step(idx,i,{pitch:Number(e.target.value)})}>
+          <select aria-label={(t.kind==='noise'?'Тон фильтра ':'Нота ')+idx+' '+i} value={s.pitch} onChange={e=>store.step(idx,i,{pitch:Number(e.target.value)})}>
             {Array.from({length:25},(_,k)=>k-12).map(p=><option key={p} value={p}>{midiToNote(t.root+t.octave*12+t.transpose+p)}</option>)}
           </select>
           {advanced&&<input type="range" min=".2" max="1" step=".05" value={s.velocity} aria-label={'Акцент '+idx+' '+i} onChange={e=>store.step(idx,i,{velocity:Number(e.target.value)})}/>}
@@ -120,7 +122,7 @@ function Keyboard({state, report}) {
   },[])
   return <section className="panel keyboard key-module">
     <header className="panel-title"><div><h2>Клавиатура</h2><p>Мышь или клавиши A W S E D F T G Y H U J K</p></div><div className="key-options">
-      <div className="switch-group">{['A','B','A+B'].map((s,i)=><button key={s} onClick={()=>store.set({selected:i})} aria-pressed={state.selected===i} className={state.selected===i?'lit':''}>{s}</button>)}</div>
+      <div className="switch-group">{keyboardGroups.map(({label:s},i)=><button key={s} onClick={()=>store.set({selected:i})} aria-pressed={state.selected===i} className={state.selected===i?'lit':''}>{s}</button>)}</div>
       <label>Октава <select value={state.keyOctave} onChange={e=>store.set({keyOctave:Number(e.target.value)})}>{[2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     </div></header>
     <div className="salvaged-keybed" style={{'--keyboard-photo': 'url("'+keyboardPhoto+'")'}}>
@@ -147,7 +149,7 @@ export default function App(){
   return <main className={advanced?'model-02':'model-01'}>
     <div className="housing"><div className="chassis-side" aria-hidden="true"/><div className="chassis-foot" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="machine">
     <div className="scraps" aria-hidden="true"><i className="bracket bracket-a"/><i className="bracket bracket-b"/><i className="coil"/><i className="cable cable-a"/><i className="cable cable-b"/><i className="cable cable-c"/><i className="tape tape-a"/><i className="tape tape-b"/></div>
-    <header className="top"><div className="brand"><div className="model-label">САМОСБОРНЫЙ СИНТЕЗАТОР</div><h1>{title}<span>_{model}</span></h1><p>{advanced?'Модуль II / полиметрический':'Модуль I / двухголосный'}</p></div>
+    <header className="top"><div className="brand"><div className="model-label">САМОСБОРНЫЙ СИНТЕЗАТОР</div><h1>{title}<span>_{model}</span></h1><p>{advanced?'Модуль II / четырёхголосный, полиметрический':'Модуль I / двухголосный'}</p></div>
       <div className="transport">
         <button aria-pressed={state.power} data-testid="power" className={'power '+(state.power?'powered':'')} disabled={busy} onClick={()=>run(async()=>state.power?engine.deactivate():engine.powerOn())}>{state.power?'ПИТАНИЕ ВКЛ':'ВКЛЮЧИТЬ ЗВУК'}</button>
         <button aria-pressed={state.playing} data-testid="play" disabled={busy} className={state.playing?'lit':''} onClick={()=>run(()=>engine.play())}>PLAY</button><button data-testid="stop" onClick={()=>engine.stop()}>STOP</button>
@@ -156,7 +158,7 @@ export default function App(){
     <section className="master panel">
       <div className="master-controls"><Range label="Темп" value={state.bpm} min={45} max={180} step={1} unit=" BPM" onChange={v=>store.set({bpm:v})} testid="bpm"/>
       <Range label="Выход" value={state.master} min={-12} max={12} step={1} unit=" dB" showSign onChange={v=>store.set({master:v})} testid="master"/></div>
-      <div className="display"><div className="lcd-window"><div className="lcd-info"><span>{state.power?'AUDIO ON':'AUDIO OFF'}</span><span>{state.playing?'RUN':'MANUAL / READY'}</span></div><Scope power={state.power}/><div className="lcd-info"><span>{state.bpm} BPM</span><span>{state.playing?'STEP '+String(state.tick%(advanced?16:8)+1).padStart(2,'0'):'CH '+['A','B','A+B'][state.selected]}</span></div></div></div>
+      <div className="display"><div className="lcd-window"><div className="lcd-info"><span>{state.power?'AUDIO ON':'AUDIO OFF'}</span><span>{state.playing?'RUN':'MANUAL / READY'}</span></div><Scope power={state.power}/><div className="lcd-info"><span>{state.bpm} BPM</span><span>{state.playing?'STEP '+String(state.tick%(advanced?16:8)+1).padStart(2,'0'):'CH '+keyboardGroups[state.selected].label}</span></div></div></div>
     </section>
     <div className="voices">{state.tracks.map((t,i)=><Voice key={i} track={t} id={i} selected={state.selected}/>)}</div>
     <Sequencer state={state}/>
