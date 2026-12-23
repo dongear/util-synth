@@ -104,24 +104,51 @@ function Keyboard({state, report}) {
     if(held.current.has(id))return
     held.current.add(id);setPressed([...held.current])
     const current=store.get()
-    engine.press(id,12*(current.keyOctave+1)+offset,current.selected).catch(err=>report(err.message))
+    engine.press(id,12*(current.keyOctave+1)+offset,current.selected).catch(err=>{
+      release(id);report(err.message)
+    })
   }
-  function release(id) { held.current.delete(id);setPressed([...held.current]);engine.release(id) }
+  function release(id) {
+    if(!held.current.delete(id))return
+    setPressed([...held.current]);engine.release(id)
+  }
+  function releaseHeld() {
+    // Release the exact notes originally attacked, including pending presses.
+    for(const id of held.current)engine.release(id)
+    held.current.clear();setPressed([])
+  }
+  function changeOctave(e) {
+    releaseHeld()
+    store.set({keyOctave:Number(e.currentTarget.value)})
+    // The committed octave selector must not consume the next musical key.
+    e.currentTarget.blur()
+  }
   useEffect(()=>{
+    const keyIndex=e=>{
+      const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key?.toLowerCase()
+      return key?.length===1?keyboardKeys.indexOf(key):-1
+    }
+    const isTextEntry=target=>Boolean(target?.isContentEditable||target?.closest?.('textarea,input:not([type="range"]):not([type="checkbox"]):not([type="radio"])'))
     const down=e=>{
-      if(e.target.matches?.('input, select, textarea')||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
-      const i=keyboardKeys.indexOf(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase());if(i<0)return
+      // Range sliders and closed dropdowns are instrument controls, not text
+      // fields. Musical shortcuts must still work when one retains focus.
+      if(e.defaultPrevented||isTextEntry(e.target)||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.repeat)return
+      const i=keyIndex(e);if(i<0)return
       e.preventDefault();press('key-'+i,i)
     }
-    const up=e=>{const i=keyboardKeys.indexOf(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase());if(i>=0)release('key-'+i)}
-    const blur=()=>{held.current.clear();setPressed([]);engine.releaseAll()}
+    const up=e=>{
+      const i=keyIndex(e);if(i>=0&&held.current.has('key-'+i)){e.preventDefault();release('key-'+i)}
+    }
+    const blur=()=>{releaseHeld();engine.releaseAll()}
+    const visibility=()=>{if(document.hidden)blur()}
     window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur)
-    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);engine.releaseAll()}
+    document.addEventListener('visibilitychange',visibility)
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',visibility);engine.releaseAll()}
   },[])
   return <section className="panel keyboard key-module">
     <header className="panel-title"><div><h2>Клавиатура</h2><p>Мышь или клавиши A W S E D F T G Y H U J K</p></div><div className="key-options">
       <div className="switch-group">{['A','B','A+B'].map((s,i)=><button key={s} onClick={()=>store.set({selected:i})} aria-pressed={state.selected===i} className={state.selected===i?'lit':''}>{s}</button>)}</div>
-      <label>Октава <select value={state.keyOctave} onChange={e=>store.set({keyOctave:Number(e.target.value)})}>{[2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
+      <label>Октава <select aria-label="Октава клавиатуры" value={state.keyOctave} onChange={changeOctave}>{[2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     </div></header>
     <div className="salvaged-keybed" style={{'--keyboard-photo': 'url("'+keyboardPhoto+'")'}}>
       <div className="keybed-wiring" aria-hidden="true"><i/><i/><i/></div>
