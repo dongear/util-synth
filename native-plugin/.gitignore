@@ -1,3 +1,5 @@
 build/
 build-ui/
 .DS_Store
+build-local/
+output/

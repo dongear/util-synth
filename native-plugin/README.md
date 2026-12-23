@@ -49,3 +49,11 @@ c++ -std=c++17 -O2 native-plugin/tests/dsp_test.cpp -o /tmp/util-dsp-test
 параметры: Output, Cutoff A–D, Drum Saturation, Drum Delay. Все остальные
 параметры сохраняются как состояние плагина (не отдельные host automation
 parameters). 
+
+### Локальная сборка без GitHub Actions
+
+Если macOS-раннер стоит в очереди, скачайте ZIP всего репозитория и распакуйте.
+В Terminal перейдите в каталог `native-plugin` и выполните
+`bash build-macos.command`. Скрипт проверит инструменты Xcode и CMake,
+соберёт VST3 для текущей архитектуры Mac и откроет папку `output` с архивом.
+Он не меняет настройки безопасности и не устанавливает системные приложения.

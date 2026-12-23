@@ -119,7 +119,7 @@ class Processor final:public juce::AudioProcessor{
   const double inc=bpm/(60*sampleRate);
   for(int n=0;n<buffer.getNumSamples();n++){
     while(it!=end&&(*it).samplePosition<=n){midi((*it).getMessage());++it;}
-    if(sequencing){double p=running&&havePPQ?ppq+n*inc:previewPosition;int step=int(std::floor(p*4+1e-8));if(step!=lastSequence){dsp.step(step,float(bpm));lastSequence=step;tick.store((step%16+16)%16);}previewPosition+=inc;}
+    if(sequencing){double p=running&&havePPQ?ppq+n*inc:previewPosition;int step=int(std::floor(p*4+1e-8));if(step!=lastSequence){dsp.step(step,float(bpm));lastSequence=step;tick.store(std::max(step,0));}previewPosition+=inc;}
     auto x=dsp.render(float(bpm));left[n]=right?x.l:(x.l+x.r)*.5f;if(right)right[n]=x.r;
     if((sampleCounter++%4)==0)scope[(sampleCounter/4)%scope.size()].store((x.l+x.r)*.5f,std::memory_order_relaxed);
   }
@@ -177,7 +177,7 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer{
  ~Editor()override{stopTimer();processor.push({5});}
  void resized()override{browser.setBounds(getLocalBounds());}
  void timerCallback()override{
-  if(!connected)return;
+  if(!connected||!browser.isShowing())return;
   if(seen!=processor.stateRevision()){seen=processor.stateRevision();browser.emitEventIfBrowserIsVisible("utilRestore",processor.currentState());}
   browser.emitEventIfBrowserIsVisible("utilMonitor",processor.monitor());
  }

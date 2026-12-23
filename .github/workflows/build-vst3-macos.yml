@@ -6,6 +6,9 @@ on:
     paths:
       - 'native-plugin/**'
       - '.github/workflows/build-vst3-macos.yml'
+concurrency:
+  group: util-vst3-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

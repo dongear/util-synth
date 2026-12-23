@@ -60,5 +60,7 @@ if(backend){
   if(Object.keys(patch).length)update(patch)
  })
  // Request after the WebView has mounted; host owns state even with the editor closed.
- window.addEventListener('load',()=>send('utilRequest',null),{once:true})
+ const request=()=>{if(!loaded)send('utilRequest',null)}
+ window.addEventListener('load',request,{once:true})
+ const requestTimer=setInterval(()=>{if(loaded)clearInterval(requestTimer);else request()},400)
 }
