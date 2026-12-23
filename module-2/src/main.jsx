@@ -8,3 +8,5 @@ import './key-module.css'
 import './lettering.css'
 
 createRoot(document.getElementById('root')).render(<App/>)
+
+import './rack.css'

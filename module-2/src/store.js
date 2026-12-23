@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { initialDrums } from './drums.js'
+import { initialCables } from './patch.js'
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export const midiToNote = midi => NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1)
@@ -25,6 +27,7 @@ export const initialTrack = (index, length = 16) => {
 const makeState = () => ({
   power: false, playing: false, bpm: 112, master: -9, selected: 0, keyOctave: 4, tick: -1,
   tracks: presets.map((_,i)=>initialTrack(i)),
+  drums: initialDrums(), cables: initialCables(),
 })
 let current = makeState()
 const listeners = new Set()
@@ -36,6 +39,9 @@ export const store = {
   get: () => current,
   subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
   set,
+  drums: patch => set(s=>({drums:{...s.drums,...patch}})),
+  drum: (id,patch)=>set(s=>({drums:{...s.drums,tracks:s.drums.tracks.map((t,i)=>i===id?{...t,...patch}:t)}})),
+  drumStep: (id,step)=>set(s=>({drums:{...s.drums,tracks:s.drums.tracks.map((t,i)=>i===id?{...t,steps:t.steps.map((v,j)=>j===step?!v:v)}:t)}})),
   track: (id, patch) => set(s => ({ tracks: s.tracks.map((t,i) => i === id ? {...t, ...patch} : t) })),
   step: (id, i, patch) => set(s => ({tracks: s.tracks.map((t,j) => j === id ? {...t, steps: t.steps.map((k,n) => n === i ? {...k,...patch} : k)} : t)})),
   randomize: id => {

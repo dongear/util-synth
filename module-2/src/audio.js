@@ -2,6 +2,8 @@ import * as Tone from 'tone'
 import { store, midiToNote, keyboardGroups } from './store.js'
 import { NoiseBank } from './noise.js'
 import { advanced } from './config.js'
+import { DrumEngine } from './drums.js'
+import { sources,routeFor } from './patch.js'
 
 const noiseCutoff=(track,midi)=>Math.min(8000,Math.max(100,track.cutoff*2**((midi-track.root)/12)))
 const settingsKeys = ['wave','attack','decay','sustain','release','cutoff','resonance','drive','delay','feedback','reverb','volume','pan','mute','tremoloRate','tremoloDepth']
@@ -21,6 +23,9 @@ export class AudioEngine {
     this.analyser = new Tone.Analyser('waveform', 256)
     this.master.chain(this.compressor, this.limiter, Tone.getDestination())
     this.limiter.connect(this.analyser)
+    this.patchEcho=new Tone.FeedbackDelay({delayTime:'8n',feedback:.37,wet:.64}).connect(this.master)
+    this.patchSat=new Tone.Distortion({distortion:.47,wet:.85}).connect(this.master)
+    this.patchSends=[]
     this.nodes = store.get().tracks.map(track => {
       const isNoise=track.kind==='noise'
       const synth = isNoise ? new Tone.AmplitudeEnvelope() : new Tone.PolySynth({voice:Tone.Synth,maxPolyphony:8,options:{oscillator:{type:'sine'}}})
@@ -31,10 +36,13 @@ export class AudioEngine {
       const reverb = new Tone.JCReverb(.4)
       const channel = new Tone.Channel({volume: -12, pan: 0})
       const tremolo = advanced ? new Tone.Tremolo({frequency:4,depth:0,wet:1,spread:0}).start() : null
-      if(tremolo) synth.chain(filter,drive,delay,reverb,tremolo,channel,this.master)
-      else synth.chain(filter,drive,delay,reverb,channel,this.master)
+      if(tremolo) synth.chain(filter,drive,delay,reverb,tremolo,channel)
+      else synth.chain(filter,drive,delay,reverb,channel)
+      this.addPatchSends(channel)
       return {synth,filter,drive,delay,reverb,channel,...(tremolo?{tremolo}:{}),...(noiseBank?{noiseBank}:{})}
     })
+    this.drums=new DrumEngine()
+    this.addPatchSends(this.drums.output)
     this.ready=true
     this.previous=null
     this.sync()
@@ -42,6 +50,13 @@ export class AudioEngine {
     this.loop=new Tone.Loop(time=>this.onTick(time),'16n')
     store.set({power:true})
   }
+  addPatchSends(node){
+    const routes={m:new Tone.Gain(0),d:new Tone.Gain(0),s:new Tone.Gain(0)}
+    routes.m.connect(this.master);routes.d.connect(this.patchEcho);routes.s.connect(this.patchSat)
+    Object.values(routes).forEach(send=>node.connect(send))
+    this.patchSends.push(routes)
+  }
+  async hitDrum(i){await this.powerOn();if(!store.get().drums.tracks[i].mute)this.drums.hit(i)}
   sync() {
     if (!this.ready) return
     const state=store.get(), prev=this.previous
@@ -70,6 +85,15 @@ export class AudioEngine {
       n.channel.mute=t.mute
       if(n.tremolo){n.tremolo.frequency.rampTo(t.tremoloRate,.05);n.tremolo.depth.rampTo(t.tremoloDepth,.07)}
     })
+    if(!prev||state.cables!==prev.cables)this.patchSends.forEach((s,i)=>{
+      const dest=routeFor(sources[i],state.cables)
+      Object.entries(s).forEach(([key,send])=>send.gain.rampTo(key===dest?1:0,.04))
+    })
+    this.drums.sync(state.drums,prev?.drums)
+    if(prev&&state.bpm!==prev.bpm){
+      this.patchEcho.delayTime.rampTo(Tone.Time('8n').toSeconds(),.05)
+      this.drums.delay.delayTime.rampTo(Tone.Time(state.drums.delayTime).toSeconds(),.05)
+    }
     this.previous=state
   }
   onTick(time) {
@@ -85,6 +109,7 @@ export class AudioEngine {
         n.synth.triggerAttackRelease('16n',time,step.velocity)
       } else n.synth.triggerAttackRelease(midiToNote(midi),'16n',time,step.velocity)
     })
+    this.drums.tick(i,time,state.drums)
     Tone.getDraw().schedule(()=>{ if(store.get().playing) store.set({tick:i}) },time)
   }
   async play() {
@@ -104,6 +129,7 @@ export class AudioEngine {
     Tone.getTransport().stop()
     this.tick=0
     this.releaseAll()
+    this.drums.stop()
     store.set({playing:false,tick:-1})
   }
   async press(keyId, midi, selected) {
@@ -152,7 +178,9 @@ export class AudioEngine {
       this.unsubscribe?.()
       this.loop.dispose()
       this.nodes.forEach(n=>Object.values(n).forEach(x=>x.dispose()))
-      ;[this.master,this.compressor,this.limiter,this.analyser].forEach(x=>x.dispose())
+      this.drums.dispose()
+      this.patchSends.forEach(s=>Object.values(s).forEach(x=>x.dispose()))
+      ;[this.patchEcho,this.patchSat,this.master,this.compressor,this.limiter,this.analyser].forEach(x=>x.dispose())
       this.nodes=[]; this.ready=false
       store.set({power:false})
     }

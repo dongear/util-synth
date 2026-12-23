@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { advanced, model, title } from './config.js'
 import { store, useStore, midiToNote, CHANNELS, keyboardGroups } from './store.js'
 import { NOISE_TYPES } from './noise.js'
 import { engine } from './audio.js'
+import {usePatch,PatchStrip,PatchWires} from './PatchRack.jsx'
+import {DrumPanel} from './DrumPanel.jsx'
 import keyboardPhoto from './assets/keyboard.webp?inline'
 
 const fmt = (v, suffix) => typeof v === 'number' ? (Math.abs(v) < 1 && v !== 0 ? v.toFixed(2) : Number(v.toFixed(2))) + (suffix || '') : v
@@ -73,10 +75,10 @@ function Voice({track,id,selected}) {
     <p className="signal">{noise?'NOISE':'OSC'} → ADSR → LPF → DRIVE → DELAY → REVERB → LFO → PAN / LEVEL</p>
   </section>
 }
-function Sequencer({state}) {
+function Sequencer({state,ids=[0,1,2,3]}) {
   return <section className="panel sequencer" data-testid="sequencer">
-    <header className="panel-title"><div><h2>{advanced?'Секвенсор / работа на ходу':'Секвенсор / 8 шагов'}</h2><p>Четыре независимых паттерна</p></div><div className="seq-counter"><span>{state.tick<0?'--':String(state.tick%(advanced?16:8)+1).padStart(2,'0')}</span></div></header>
-    {state.tracks.map((t,idx)=><div className="track" key={idx}>
+    <header className="panel-title"><div><h2>{advanced?'Секвенсор / работа на ходу':'Секвенсор / 8 шагов'}</h2><p>{ids.length===1?"Паттерн шумового голоса":"Три независимых паттерна"}</p></div><div className="seq-counter"><span>{state.tick<0?'--':String(state.tick%(advanced?16:8)+1).padStart(2,'0')}</span></div></header>
+    {state.tracks.map((t,idx)=>ids.includes(idx)&&<div className="track" key={idx}>
       <div className="track-head">
         <b>{CHANNELS[idx]} · {t.name.split(' / ')[1]}{t.kind==='noise'&&<small className="noise-note"> · нота меняет частоту фильтра</small>}</b>
         <div className="track-actions">
@@ -146,7 +148,19 @@ function Keyboard({state, report}) {
 export default function App(){
   const state=useStore(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
   const run=async fn=>{setError('');setBusy(true);try{await fn()}catch(err){console.error(err);setError('Ошибка аудио: '+err.message)}finally{setBusy(false)}}
-  return <main className={advanced?'model-02':'model-01'}>
+  const patch=usePatch(),stage=useRef(null),scroller=useRef(null),core=useRef(null),noise=useRef(null),drum=useRef(null)
+  const jump=(ref,smooth=true)=>{if(scroller.current&&ref.current&&stage.current)scroller.current.scrollTo({left:ref.current.offsetLeft-18,behavior:smooth?'smooth':'instant'})}
+  useLayoutEffect(()=>{jump(core,false)},[])
+  const strip=variant=><PatchStrip variant={variant} cables={state.cables} patch={patch}/>
+  return <main className="model-02 rack-app">
+    <nav className="rack-nav"><div className="rack-nav-buttons"><button onClick={()=>jump(noise)}>← ШУМ</button><button onClick={()=>jump(core)}>СИНТЕЗАТОР</button><button onClick={()=>jump(drum)}>ДРАМЫ →</button></div><div className="patch-status" role="status">{patch.message}</div><div className="patch-actions">{patch.pending&&<button onClick={patch.cancel}>Оставить вынутым</button>}<button onClick={patch.reset}>Сброс проводов</button></div></nav>
+    <div className="rack-scroll" ref={scroller}><div className="rack-stage" ref={stage}>
+     <PatchWires stage={stage} cables={state.cables} pending={patch.pending}/>
+     <section className="rack-unit noise-unit" ref={noise}>{strip('noise')}<div className="housing"><div className="chassis-side"/><div className="chassis-foot"/><div className="machine side-machine">
+       <header className="side-heading"><h2>ШУМОВОЙ МОДУЛЬ</h2><span>D / OUT</span></header>
+       <Voice track={state.tracks[3]} id={3} selected={state.selected}/><Sequencer state={state} ids={[3]}/>
+     </div></div></section>
+     <section className="rack-unit core-unit" ref={core}>{strip('core')}
     <div className="housing"><div className="chassis-side" aria-hidden="true"/><div className="chassis-foot" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="machine">
     <div className="scraps" aria-hidden="true"><i className="bracket bracket-a"/><i className="bracket bracket-b"/><i className="coil"/><i className="cable cable-a"/><i className="cable cable-b"/><i className="cable cable-c"/><i className="tape tape-a"/><i className="tape tape-b"/></div>
     <header className="top"><div className="brand"><div className="model-label">САМОСБОРНЫЙ СИНТЕЗАТОР</div><h1>{title}<span>_{model}</span></h1><p>{advanced?'Модуль II / четырёхголосный, полиметрический':'Модуль I / двухголосный'}</p></div>
@@ -154,16 +168,19 @@ export default function App(){
         <button aria-pressed={state.power} data-testid="power" className={'power '+(state.power?'powered':'')} disabled={busy} onClick={()=>run(async()=>state.power?engine.deactivate():engine.powerOn())}>{state.power?'ПИТАНИЕ ВКЛ':'ВКЛЮЧИТЬ ЗВУК'}</button>
         <button aria-pressed={state.playing} data-testid="play" disabled={busy} className={state.playing?'lit':''} onClick={()=>run(()=>engine.play())}>PLAY</button><button data-testid="stop" onClick={()=>engine.stop()}>STOP</button>
       </div></header>
-    {error&&<p role="alert" className="error">{error}</p>}
     <section className="master panel">
       <div className="master-controls"><Range label="Темп" value={state.bpm} min={45} max={180} step={1} unit=" BPM" onChange={v=>store.set({bpm:v})} testid="bpm"/>
       <Range label="Выход" value={state.master} min={-12} max={12} step={1} unit=" dB" showSign onChange={v=>store.set({master:v})} testid="master"/></div>
       <div className="display"><div className="lcd-window"><div className="lcd-info"><span>{state.power?'AUDIO ON':'AUDIO OFF'}</span><span>{state.playing?'RUN':'MANUAL / READY'}</span></div><Scope power={state.power}/><div className="lcd-info"><span>{state.bpm} BPM</span><span>{state.playing?'STEP '+String(state.tick%(advanced?16:8)+1).padStart(2,'0'):'CH '+keyboardGroups[state.selected].label}</span></div></div></div>
     </section>
-    <div className="voices">{state.tracks.map((t,i)=><Voice key={i} track={t} id={i} selected={state.selected}/>)}</div>
-    <Sequencer state={state}/>
+    <div className="voices">{state.tracks.slice(0,3).map((t,i)=><Voice key={i} track={t} id={i} selected={state.selected}/>)}</div>
+    <Sequencer state={state} ids={[0,1,2]}/>
     <Keyboard state={state} report={setError}/>
     </div></div>
+    </section>
+    <section className="rack-unit drum-unit" ref={drum}>{strip('drum')}<div className="housing"><div className="chassis-side"/><div className="chassis-foot"/><div className="machine side-machine"><DrumPanel state={state} Range={Range} run={run} busy={busy}/></div></div></section>
+    </div></div>
+    {error&&<p role="alert" className="error rack-error">{error}</p>}
     <footer><span>React / Tone.js</span><span>УТИЛЬ / {model}</span></footer>
   </main>
 }
