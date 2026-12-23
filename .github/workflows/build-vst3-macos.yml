@@ -1,0 +1,44 @@
+name: Build UTIL 02 VST3 (macOS)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native-plugin/**'
+      - '.github/workflows/build-vst3-macos.yml'
+permissions:
+  contents: read
+jobs:
+  mac-vst3:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test native DSP
+        run: |
+          c++ -std=c++17 -O2 native-plugin/tests/dsp_test.cpp -o /tmp/util-dsp-test
+          /tmp/util-dsp-test
+      - name: Configure universal VST3
+        run: cmake -S native-plugin -B native-plugin/build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+      - name: Compile plug-in
+        run: cmake --build native-plugin/build --config Release --target Util02_VST3 --parallel 3
+      - name: Verify and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$(find native-plugin/build -type d -name 'UTIL 02.vst3' -print -quit)"
+          test -d "$bundle"
+          binary="$bundle/Contents/MacOS/UTIL 02"
+          test -f "$binary"
+          lipo -verify_arch arm64 x86_64 "$binary"
+          codesign --force --deep --sign - "$bundle"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          mkdir -p package
+          ditto -c -k --sequesterRsrc --keepParent "$bundle" package/UTIL-02-macOS-universal.vst3.zip
+          cp native-plugin/INSTALL-RU.txt package/
+          shasum -a 256 package/UTIL-02-macOS-universal.vst3.zip > package/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UTIL-02-VST3-macOS-universal
+          path: package/
+          if-no-files-found: error
