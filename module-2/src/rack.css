@@ -90,3 +90,22 @@ main.rack-app{display:block;width:100%;max-width:none;padding:0;margin:0;gap:0;o
 }
 .patch-strip .jack-group{padding-top:0;padding-bottom:12px}
 .jack-group>span{top:auto;bottom:-3px}
+
+/* The shared cable effects live on their own scavenged metal plate. */
+.patch-fx-panel{display:grid;grid-template-columns:3fr 2fr;gap:12px;padding:8px 12px 10px;position:relative;background:linear-gradient(112deg,#685543d6,#352a20e6 50%,#242019e0),var(--rust-photo) 50% 42%/185% 450% no-repeat;border:1px solid #9a8060;border-right:4px solid #34261c;border-bottom:5px solid #30231a;border-radius:3px;box-shadow:3px 4px 0 #594334,5px 8px 8px #0e0b07,inset 1px 1px 0 #b9a18285}
+.patch-effect{position:relative;display:grid;grid-template-columns:98px minmax(0,1fr);align-items:center;gap:10px;padding:7px 10px 6px;background:linear-gradient(130deg,#23251ee0,#201b15ee),var(--case-photo) 38% 46%/160% 380% no-repeat;border:2px inset #8e785b;box-shadow:inset 0 0 8px #100a07;border-radius:2px}
+.patch-effect.sat{grid-template-columns:102px minmax(0,1fr);background:linear-gradient(130deg,#3b2a1ed9,#211910eb),var(--rust-photo) 52% 64%/160% 460% no-repeat}
+.patch-effect h2{margin:0;font:700 23px/1.05 var(--hand);color:#e8c58d;text-align:center;transform:rotate(-2deg);text-shadow:1px 2px #17100a;overflow-wrap:normal}
+.patch-effect.sat h2{font-size:20px;transform:rotate(1.5deg)}
+.patch-fx-knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:3px}
+.patch-effect.sat .patch-fx-knobs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.patch-fx-panel .control{justify-content:center;justify-items:center;gap:2px}
+.patch-fx-panel .control-label{font-size:16px;min-height:21px;white-space:nowrap}
+.patch-fx-panel .knob-mount{--knob-size:37px}
+.patch-fx-panel output{white-space:nowrap;font-size:11px}
+@media(max-width:720px){.patch-effect,.patch-effect.sat{grid-template-columns:1fr;gap:0}.patch-effect h2,.patch-effect.sat h2{font-size:19px}.patch-fx-panel{gap:7px;padding:6px 8px}}
+
+.rack-zoom{display:flex;align-items:center;gap:3px;flex-shrink:0}
+.rack-zoom button{font-family:ui-monospace,monospace;font-size:15px;min-width:30px;font-weight:700;line-height:1}
+.rack-zoom button[data-testid="zoom-reset"]{min-width:54px;padding-inline:5px;font-size:12px}
+.rack-zoom button:disabled{opacity:.42;cursor:default}

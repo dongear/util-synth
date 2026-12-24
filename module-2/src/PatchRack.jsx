@@ -44,16 +44,16 @@ export function PatchStrip({variant,cables,patch}){
   {variant==='drum'&&<div className="jack-group"><span>ДРАМ / OUT</span>{jack('from','E','E')}</div>}
  </div>
 }
-export function PatchWires({stage,cables,pending}){
+export function PatchWires({stage,cables,pending,zoom=100}){
  const canvas=useRef(null)
  useEffect(()=>{
    const root=stage.current,el=canvas.current
    if(!root||!el)return
    function draw(){
-    const rect=root.getBoundingClientRect(),width=root.clientWidth, height=153,dpr=Math.min(2,window.devicePixelRatio||1)
+    const rect=root.getBoundingClientRect(),width=root.clientWidth, height=153,dpr=Math.min(2,window.devicePixelRatio||1),scale=rect.width/root.offsetWidth||1
     el.width=width*dpr;el.height=height*dpr;el.style.width=width+'px';el.style.height=height+'px'
     const ctx=el.getContext('2d');ctx.scale(dpr,dpr);ctx.lineCap='round';ctx.lineJoin='round'
-    const point=(end,n)=>{const a=n&&root.querySelector('[data-port="'+portKey(end,n)+'"] .jack');if(!a)return null;const r=a.getBoundingClientRect();return {x:r.left+r.width/2-rect.left,y:r.top+r.height/2-rect.top}}
+    const point=(end,n)=>{const a=n&&root.querySelector('[data-port="'+portKey(end,n)+'"] .jack');if(!a)return null;const r=a.getBoundingClientRect();return {x:(r.left+r.width/2-rect.left)/scale,y:(r.top+r.height/2-rect.top)/scale}}
     cables.forEach((c,i)=>{
       let a=point('from',c.from),b=point('to',c.to)
       if(!a&&!b)return
@@ -75,6 +75,6 @@ export function PatchWires({stage,cables,pending}){
    }
    draw();const resize=new ResizeObserver(draw);resize.observe(root);window.addEventListener('resize',draw)
    return()=>{resize.disconnect();window.removeEventListener('resize',draw)}
- },[stage,cables,pending])
+ },[stage,cables,pending,zoom])
  return <canvas aria-hidden="true" className="patch-wires" ref={canvas}/>
 }

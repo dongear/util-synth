@@ -28,6 +28,7 @@ const makeState = () => ({
   power: false, playing: false, bpm: 112, master: -9, selected: 0, keyOctave: 4, tick: -1,
   tracks: presets.map((_,i)=>initialTrack(i)),
   drums: initialDrums(), cables: initialCables(),
+  patchFx: {echoTime:270,echoFeedback:37,echoMix:64,satDrive:47,satMix:85},
 })
 let current = makeState()
 const listeners = new Set()
@@ -39,6 +40,7 @@ export const store = {
   get: () => current,
   subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
   set,
+  patchFx: patch => set(s=>({patchFx:{...s.patchFx,...patch}})),
   drums: patch => set(s=>({drums:{...s.drums,...patch}})),
   drum: (id,patch)=>set(s=>({drums:{...s.drums,tracks:s.drums.tracks.map((t,i)=>i===id?{...t,...patch}:t)}})),
   drumStep: (id,step)=>set(s=>({drums:{...s.drums,tracks:s.drums.tracks.map((t,i)=>i===id?{...t,steps:t.steps.map((v,j)=>j===step?!v:v)}:t)}})),

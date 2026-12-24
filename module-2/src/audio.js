@@ -23,8 +23,9 @@ export class AudioEngine {
     this.analyser = new Tone.Analyser('waveform', 256)
     this.master.chain(this.compressor, this.limiter, Tone.getDestination())
     this.limiter.connect(this.analyser)
-    this.patchEcho=new Tone.FeedbackDelay({delayTime:'8n',feedback:.37,wet:.64}).connect(this.master)
-    this.patchSat=new Tone.Distortion({distortion:.47,wet:.85}).connect(this.master)
+    const fx=store.get().patchFx
+    this.patchEcho=new Tone.FeedbackDelay({delayTime:fx.echoTime/1000,maxDelay:2,feedback:fx.echoFeedback/100,wet:fx.echoMix/100}).connect(this.master)
+    this.patchSat=new Tone.Distortion({distortion:fx.satDrive/100,wet:fx.satDrive===0?0:fx.satMix/100}).connect(this.master)
     this.patchSends=[]
     this.nodes = store.get().tracks.map(track => {
       const isNoise=track.kind==='noise'
@@ -89,9 +90,14 @@ export class AudioEngine {
       const dest=routeFor(sources[i],state.cables)
       Object.entries(s).forEach(([key,send])=>send.gain.rampTo(key===dest?1:0,.04))
     })
+    const fx=state.patchFx, pfx=prev?.patchFx
+    if(!pfx||fx.echoTime!==pfx.echoTime)this.patchEcho.delayTime.rampTo(fx.echoTime/1000,.05)
+    if(!pfx||fx.echoFeedback!==pfx.echoFeedback)this.patchEcho.feedback.rampTo(fx.echoFeedback/100,.05)
+    if(!pfx||fx.echoMix!==pfx.echoMix)this.patchEcho.wet.rampTo(fx.echoMix/100,.05)
+    if(!pfx||fx.satDrive!==pfx.satDrive)this.patchSat.distortion=fx.satDrive/100
+    if(!pfx||fx.satMix!==pfx.satMix||fx.satDrive!==pfx.satDrive)this.patchSat.wet.rampTo(fx.satDrive===0?0:fx.satMix/100,.05)
     this.drums.sync(state.drums,prev?.drums)
     if(prev&&state.bpm!==prev.bpm){
-      this.patchEcho.delayTime.rampTo(Tone.Time('8n').toSeconds(),.05)
       this.drums.delay.delayTime.rampTo(Tone.Time(state.drums.delayTime).toSeconds(),.05)
     }
     this.previous=state

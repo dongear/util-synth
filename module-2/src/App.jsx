@@ -25,16 +25,29 @@ const accidentals=new Set([1,3,6,8,10])
 function Range({label, value, min, max, step, unit, onChange, testid, showSign=false}) {
   const ratio=(value-min)/(max-min)
   const drag=useRef(null)
-  function move(e){if(!drag.current)return;const d=drag.current;const raw=d.value+(d.y-e.clientY+e.clientX-d.x)/140*(max-min);onChange(Math.max(min,Math.min(max,Number((Math.round(raw/step)*step).toFixed(4)))))}
+  function move(e){if(!drag.current)return;const d=drag.current;const raw=d.value+(d.y-e.clientY+e.clientX-d.x)/(140*d.scale)*(max-min);onChange(Math.max(min,Math.min(max,Number((Math.round(raw/step)*step).toFixed(4)))))}
   return <label className="control">
     <span className="control-label">{label}</span>
     <div className="knob-mount" style={{'--progress':ratio*270+'deg'}}><div className="knob" aria-hidden="true" style={{'--turn': (ratio*270-135)+'deg'}}
-      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,value}}}
+      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,value,scale:e.currentTarget.getBoundingClientRect().width/e.currentTarget.offsetWidth||1}}}
       onPointerMove={move} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}><span/></div></div>
     <input type="range" min={min} max={max} step={step} value={value}
       onChange={e=>onChange(Number(e.target.value))} aria-label={label} data-testid={testid}/>
     <output>{showSign&&value>0?'+':''}{fmt(value,unit)}</output>
   </label>
+}
+function PatchEffects({fx}) {
+  const groups=[
+    ['ECHO', 'echo', [['echoTime','Время',25,1500,5,' ms','time'],['echoFeedback','Feedback',0,80,1,' %','feedback'],['echoMix','Mix',0,100,1,' %','mix']]],
+    ['SAT / САТУРАЦИЯ', 'sat', [['satDrive','Drive',0,100,1,' %','drive'],['satMix','Mix',0,100,1,' %','mix']]],
+  ]
+  return <section className="patch-fx-panel" aria-label="Общие эффекты коммутации">
+    {groups.map(([name,group,params])=><section className={'patch-effect '+group} key={group} aria-label={name}>
+      <h2>{name}</h2><div className="patch-fx-knobs">
+      {params.map(([key,label,min,max,step,unit,id])=><Range key={key} label={label} value={fx[key]} min={min} max={max} step={step} unit={unit} onChange={v=>store.patchFx({[key]:v})} testid={'patch-'+group+'-'+id}/>)}
+      </div>
+    </section>)}
+  </section>
 }
 function Scope({power}) {
   const canvas=useRef(null)
@@ -173,21 +186,41 @@ function Keyboard({state, report}) {
   </section>
 }
 export default function App(){
-  const state=useStore(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+  const state=useStore(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[zoom,setZoom]=useState(100)
   const run=async fn=>{setError('');setBusy(true);try{await fn()}catch(err){console.error(err);setError('Ошибка аудио: '+err.message)}finally{setBusy(false)}}
   const patch=usePatch(),stage=useRef(null),scroller=useRef(null),core=useRef(null),noise=useRef(null),drum=useRef(null)
-  const jump=(ref,smooth=true)=>{if(scroller.current&&ref.current&&stage.current)scroller.current.scrollTo({left:ref.current.offsetLeft-18,behavior:smooth?'smooth':'instant'})}
+  const zoomAnchor=useRef(null)
+  const jump=(ref,smooth=true)=>{
+    if(scroller.current&&ref.current&&stage.current){
+      const scroll=scroller.current
+      scroll.scrollTo({left:scroll.scrollLeft+ref.current.getBoundingClientRect().left-scroll.getBoundingClientRect().left-18*zoom/100,behavior:smooth?'smooth':'instant'})
+    }
+  }
+  function changeZoom(next){
+    const value=Math.min(120,Math.max(30,next)), scroll=scroller.current
+    if(value===zoom)return
+    if(scroll)zoomAnchor.current=(scroll.scrollLeft+scroll.clientWidth/2)/(zoom/100)
+    setZoom(value)
+  }
   useLayoutEffect(()=>{jump(core,false)},[])
+  useLayoutEffect(()=>{
+    const scroll=scroller.current
+    if(scroll&&zoomAnchor.current!==null){
+      scroll.scrollLeft=zoomAnchor.current*zoom/100-scroll.clientWidth/2
+      zoomAnchor.current=null
+    }
+  },[zoom])
   const strip=variant=><PatchStrip variant={variant} cables={state.cables} patch={patch}/>
   return <main className="model-02 rack-app">
-    <nav className="rack-nav"><div className="rack-nav-buttons"><button onClick={()=>jump(noise)}>← ШУМ</button><button onClick={()=>jump(core)}>СИНТЕЗАТОР</button><button onClick={()=>jump(drum)}>ДРАМЫ →</button></div><div className="patch-status" role="status">{patch.message}</div><div className="patch-actions">{patch.pending&&<button onClick={patch.cancel}>Оставить вынутым</button>}<button onClick={patch.reset}>Сброс проводов</button></div></nav>
-    <div className="rack-scroll" ref={scroller}><div className="rack-stage" ref={stage}>
-     <PatchWires stage={stage} cables={state.cables} pending={patch.pending}/>
+    <nav className="rack-nav"><div className="rack-nav-buttons"><button onClick={()=>jump(noise)}>← ШУМ</button><button onClick={()=>jump(core)}>СИНТЕЗАТОР</button><button onClick={()=>jump(drum)}>ДРАМЫ →</button></div><div className="rack-zoom" role="group" aria-label="Масштаб стойки"><button aria-label="Отдалить" title="Отдалить" data-testid="zoom-out" disabled={zoom<=30} onClick={()=>changeZoom(zoom-10)}>−</button><button aria-label="Вернуть масштаб 100%" title="Вернуть 100%" data-testid="zoom-reset" onClick={()=>changeZoom(100)}>{zoom}%</button><button aria-label="Приблизить" title="Приблизить" data-testid="zoom-in" disabled={zoom>=120} onClick={()=>changeZoom(zoom+10)}>+</button></div><div className="patch-status" role="status">{patch.message}</div><div className="patch-actions">{patch.pending&&<button onClick={patch.cancel}>Оставить вынутым</button>}<button onClick={patch.reset}>Сброс проводов</button></div></nav>
+    <div className="rack-scroll" ref={scroller}><div className="rack-stage" ref={stage} style={{zoom:zoom/100}}>
+     <PatchWires stage={stage} cables={state.cables} pending={patch.pending} zoom={zoom}/>
      <section className="rack-unit noise-unit" ref={noise}>{strip('noise')}<div className="housing"><div className="chassis-side"/><div className="chassis-foot"/><div className="machine side-machine">
        <header className="side-heading"><h2>ШУМОВОЙ МОДУЛЬ</h2><span>D / OUT</span></header>
        <Voice track={state.tracks[3]} id={3} selected={state.selected}/><Sequencer state={state} ids={[3]}/>
      </div></div></section>
      <section className="rack-unit core-unit" ref={core}>{strip('core')}
+    <PatchEffects fx={state.patchFx}/>
     <div className="housing"><div className="chassis-side" aria-hidden="true"/><div className="chassis-foot" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="machine">
     <div className="scraps" aria-hidden="true"><i className="bracket bracket-a"/><i className="bracket bracket-b"/><i className="coil"/><i className="cable cable-a"/><i className="cable cable-b"/><i className="cable cable-c"/><i className="tape tape-a"/><i className="tape tape-b"/></div>
     <header className="top"><div className="brand"><div className="model-label">САМОСБОРНЫЙ СИНТЕЗАТОР</div><h1>{title}<span>_{model}</span></h1><p>{advanced?'Модуль II / четырёхголосный, полиметрический':'Модуль I / двухголосный'}</p></div>
